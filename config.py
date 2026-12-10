@@ -37,14 +37,6 @@ def _flag(name: str, default: bool) -> bool:
     return value.strip().lower() not in ("0", "false", "no", "off")
 
 
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
-GEMINI_FALLBACK_MODEL = os.environ.get("GEMINI_FALLBACK_MODEL", "gemini-3.7-flash")
-
-LLM_ENABLED = _flag("NIGHTWATCH_LLM_ENABLED", True) and not _flag(
-    "NIGHTWATCH_DISABLE_LLM", False
-)
-
 COMPILE_BUDGET_S = float(os.environ.get("NIGHTWATCH_COMPILE_BUDGET_S", "5.5"))
 REQUEST_WAIT_S = float(os.environ.get("NIGHTWATCH_REQUEST_WAIT_S", "7.0"))
 LOG_LEVEL = os.environ.get("NIGHTWATCH_LOG_LEVEL", "INFO")

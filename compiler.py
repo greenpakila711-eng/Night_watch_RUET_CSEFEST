@@ -28,19 +28,9 @@ from facts import BUILTIN_FACTS, EVENT_FIELDS
 from rules import CompiledRule, CompiledRuleset, collect_fact_names
 
 try:  # configuration is optional for tests importing the compiler directly
-    from config import (
-        COMPILE_BUDGET_S,
-        GEMINI_API_KEY,
-        GEMINI_FALLBACK_MODEL,
-        GEMINI_MODEL,
-        LLM_ENABLED,
-    )
+    from config import COMPILE_BUDGET_S
 except Exception:  # pragma: no cover - defensive
     COMPILE_BUDGET_S = 5.5
-    GEMINI_API_KEY = ""
-    GEMINI_MODEL = "gemini-3.5-flash-lite"
-    GEMINI_FALLBACK_MODEL = "gemini-3.7-flash"
-    LLM_ENABLED = False
 
 logger = logging.getLogger("nightwatch.compiler")
 
@@ -190,109 +180,6 @@ KEYWORD TABLE
 FEW-SHOT EXAMPLES
 {few_shots}
 """
-
-
-# ---------------------------------------------------------------------------
-# Gemini client
-# ---------------------------------------------------------------------------
-
-_CLIENT: Any = None
-
-
-async def _get_client() -> Any:
-    global _CLIENT
-    if _CLIENT is None:
-        import httpx
-
-        _CLIENT = httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=3.0))
-    return _CLIENT
-
-
-async def warm_up() -> None:
-    """Warm the HTTP connection pool; never gates /health."""
-
-    if not LLM_ENABLED or not GEMINI_API_KEY:
-        return
-    try:
-        client = await _get_client()
-        await client.get(
-            "https://generativelanguage.googleapis.com/v1beta/models",
-            params={"key": GEMINI_API_KEY},
-            timeout=5.0,
-        )
-        logger.info("gemini warm-up complete")
-    except Exception as exc:  # pragma: no cover - network dependent
-        logger.warning("gemini warm-up failed: %s", type(exc).__name__)
-
-
-async def close_client() -> None:
-    global _CLIENT
-    if _CLIENT is not None:
-        await _CLIENT.aclose()
-        _CLIENT = None
-
-
-async def _call_model(model: str, rule_text: str, timeout: float) -> dict[str, Any]:
-    client = await _get_client()
-    url = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{model}:generateContent"
-    )
-    prompt = SYSTEM_PROMPT.replace("{keywords}", _keyword_table()).replace(
-        "{few_shots}", FEW_SHOTS
-    )
-    payload = {
-        "systemInstruction": {"parts": [{"text": prompt}]},
-        "contents": [
-            {
-                "role": "user",
-                "parts": [
-                    {
-                        "text": "Translate this rule. Return only JSON.\nRule: " + rule_text
-                    }
-                ],
-            }
-        ],
-        "generationConfig": {
-            "temperature": 0,
-            "responseMimeType": "application/json",
-        },
-    }
-    response = await client.post(
-        url,
-        params={"key": GEMINI_API_KEY},
-        json=payload,
-        timeout=timeout,
-    )
-    if response.status_code != 200:
-        raise RuntimeError(f"gemini status {response.status_code}")
-    data = response.json()
-    candidates = data.get("candidates") or []
-    if not candidates:
-        raise RuntimeError("gemini returned no candidates")
-    parts = candidates[0].get("content", {}).get("parts") or []
-    text = "".join(part.get("text", "") for part in parts)
-    if not text:
-        raise RuntimeError("gemini returned empty text")
-    return _parse_json_object(text)
-
-
-def _parse_json_object(text: str) -> dict[str, Any]:
-    cleaned = text.strip()
-    if cleaned.startswith("```"):
-        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
-        cleaned = re.sub(r"\s*```$", "", cleaned)
-    try:
-        value = json.loads(cleaned)
-    except json.JSONDecodeError:
-        start = cleaned.find("{")
-        end = cleaned.rfind("}")
-        if start < 0 or end <= start:
-            raise
-        value = json.loads(cleaned[start : end + 1])
-    if not isinstance(value, dict):
-        raise ValueError("not a JSON object")
-    return value
 
 
 # ---------------------------------------------------------------------------
@@ -1402,32 +1289,7 @@ async def _compile_one(text: str, deadline: float) -> dict[str, Any]:
     if cached is not None:
         return cached
 
-    candidates: list[str] = []
-
-    if LLM_ENABLED and GEMINI_API_KEY:
-        models = [GEMINI_MODEL]
-        if GEMINI_FALLBACK_MODEL and GEMINI_FALLBACK_MODEL != GEMINI_MODEL:
-            models.append(GEMINI_FALLBACK_MODEL)
-        for model in models:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0.35:
-                break
-            try:
-                data = await asyncio.wait_for(
-                    _call_model(model, text, min(remaining, 4.0)),
-                    timeout=max(0.4, remaining),
-                )
-                ast = repair_outcome(normalize_ast(data), text)
-                if validate_ast(ast):
-                    _CACHE[key] = ast
-                    return ast
-                logger.warning("gemini AST failed validation for rule %s", text[:60])
-            except Exception as exc:
-                logger.warning(
-                    "gemini compile failed on %s: %s", model, type(exc).__name__
-                )
-
-    # Deterministic fallback always runs, and is the offline path.
+    # Deterministic parser only (no LLM).
     try:
         ast = repair_outcome(normalize_ast(deterministic_compile(text)), text)
         if validate_ast(ast):

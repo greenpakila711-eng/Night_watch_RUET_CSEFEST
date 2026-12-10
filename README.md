@@ -5,18 +5,18 @@ BYTE CITY AI Hackathon, Mission 01.
 
 The service exposes exactly two endpoints:
 
-- `GET /health` -> `200 {"status":"ok"}` (cheap, never touches an LLM)
+- `GET /health` -> `200 {"status":"ok"}` (cheap, no external calls)
 - `POST /decide` -> one event in, one response out, synchronously
 
-Runtime decisions are deterministic. An LLM is used **only** to compile spoken
-English rule text into a validated AST at `SESSION_START` / `RULES_UPDATE`
-time. Event data and memos are never sent to a model.
+Runtime decisions are deterministic. Rule text is compiled into a validated AST
+by a deterministic parser at `SESSION_START` / `RULES_UPDATE` time. No LLM or
+external AI service is used at runtime or compile time.
 
 ## Tech stack
 
 - Python 3.11+
 - FastAPI + Uvicorn (exactly one worker, in-memory state)
-- httpx (async provider client and test transport)
+- httpx (test transport)
 - pytest / pytest-asyncio
 - Google Gemini API for rule compilation, with a deterministic fallback parser
 
@@ -55,7 +55,7 @@ cd night-watch
 python3.11 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env      # then fill GEMINI_API_KEY
+cp .env.example .env
 ```
 
 `.env` is git-ignored. On a host, set the same names as environment variables
@@ -65,11 +65,6 @@ instead of shipping a file.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GEMINI_API_KEY` | empty | Provider key. Empty means deterministic-only. |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Primary compile model. |
-| `GEMINI_FALLBACK_MODEL` | `gemini-3.7-flash` | Retry model while budget remains. |
-| `NIGHTWATCH_LLM_ENABLED` | `1` | Set `0` to force the deterministic compiler. |
-| `NIGHTWATCH_DISABLE_LLM` | `0` | Set `1` to force the deterministic compiler. |
 | `NIGHTWATCH_COMPILE_BUDGET_S` | `5.5` | Hard budget for one ruleset compile. |
 | `NIGHTWATCH_REQUEST_WAIT_S` | `7.0` | Per-request wait ceiling. |
 | `NIGHTWATCH_LOG_LEVEL` | `INFO` | Log level. |
@@ -101,9 +96,9 @@ workers, multiple instances or an autoscaling/serverless deployment.
 .venv/bin/pytest -q
 ```
 
-`tests/conftest.py` sets `NIGHTWATCH_DISABLE_LLM=1` so the suite is fast,
-offline and deterministic. The same compiler path is exercised by the corpus
-test and by the rule rules in the API tests.
+`tests/conftest.py` keeps the suite fast, offline and deterministic. The same
+compiler path is exercised by the corpus test and by the rule rules in the API
+tests.
 
 ### Scenario runner
 
@@ -184,10 +179,6 @@ isolated choices this implementation makes:
 ## AI tools, models and credits
 
 - Implementation assistance: **DeepSeek V4.1 Flash Free** and **Nvidia Nemotron**.
-- Rule compilation at runtime: **Google Gemini** via the Gemini API
-  (`GEMINI_MODEL` / `GEMINI_FALLBACK_MODEL`, default
-  `gemini-3.5-flash-lite` / `gemini-3.7-flash`). Gemini is used only for
-  English-to-AST compilation.
 - Libraries and services: [FastAPI](https://fastapi.tiangolo.com/),
   [Uvicorn](https://www.uvicorn.org/), [httpx](https://www.python-httpx.org/),
   [pytest](https://pytest.org/), [pytest-asyncio](https://pytest-asyncio.readthedocs.io/),
@@ -200,8 +191,7 @@ isolated choices this implementation makes:
 - Build a fresh commit and deploy only once; do not redeploy during an active
   evaluation window.
 - Set secrets in the host environment; never commit `.env`.
-- Use exactly one always-on instance with public HTTPS and outbound access to
-  the Gemini API.
+- Use exactly one always-on instance with public HTTPS.
 - Keep an external uptime monitor on `/health` for the whole evaluation window.
 - In-memory state is lost on restart, so the host must not sleep or restart
   mid-night.

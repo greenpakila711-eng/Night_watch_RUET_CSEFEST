@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 from contextlib import asynccontextmanager
@@ -11,7 +10,6 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from common import HttpError
-from compiler import close_client, warm_up
 from config import LOG_LEVEL
 from session import SessionManager
 from validate import check_accounts, validate_event
@@ -25,16 +23,7 @@ logger = logging.getLogger("nightwatch.main")
 manager = SessionManager()
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Warm the provider connection pool, but never gate /health on it and never
-    # compile at startup.
-    asyncio.create_task(warm_up())
-    yield
-    await close_client()
-
-
-app = FastAPI(title="Night Watch", lifespan=lifespan)
+app = FastAPI(title="Night Watch")
 
 
 def _error(status: int, code: str) -> JSONResponse:
