@@ -18,7 +18,7 @@ external AI service is used at runtime or compile time.
 - FastAPI + Uvicorn (exactly one worker, in-memory state)
 - httpx (test transport)
 - pytest / pytest-asyncio
-- Google Gemini API for rule compilation, with a deterministic fallback parser
+- Deterministic parser for rule compilation (no external model calls)
 
 ## Layout
 
@@ -28,7 +28,7 @@ night-watch/
 ├── validate.py      # Hand-written schema-table validation (no Pydantic coercion)
 ├── session.py       # Session state, ordering queue, gap timer, idempotency
 ├── ledger.py        # Balances, holds, freezes, capacity, verdict effects
-├── compiler.py      # English -> validated AST (Gemini + deterministic fallback)
+├── compiler.py      # English -> validated AST (deterministic parser)
 ├── rules.py         # AST evaluator, priority/stop, combine_matches()
 ├── facts.py         # Event-field facts, built-in facts, fact resolver
 ├── features.py      # Declarative feature registry + generic evaluator
@@ -69,9 +69,8 @@ instead of shipping a file.
 | `NIGHTWATCH_REQUEST_WAIT_S` | `7.0` | Per-request wait ceiling. |
 | `NIGHTWATCH_LOG_LEVEL` | `INFO` | Log level. |
 
-Model identifiers are configuration, never hard-coded business logic. The
-provider is warmed up at startup, but `/health` and compilation are not gated
-on provider availability.
+Rule compilation is deterministic and offline: the same spoken-English rule
+always yields the same AST, with no network call and no model in the loop.
 
 ## Run
 
@@ -181,10 +180,19 @@ isolated choices this implementation makes:
 - Implementation assistance: **DeepSeek V4.1 Flash Free** and **Nvidia Nemotron**.
 - Libraries and services: [FastAPI](https://fastapi.tiangolo.com/),
   [Uvicorn](https://www.uvicorn.org/), [httpx](https://www.python-httpx.org/),
-  [pytest](https://pytest.org/), [pytest-asyncio](https://pytest-asyncio.readthedocs.io/),
-  and the [Google Gemini API](https://ai.google.dev/).
+  [pytest](https://pytest.org/), and
+  [pytest-asyncio](https://pytest-asyncio.readthedocs.io/).
 - Problem statement, rule language and Night 0 scenario: RUET CSE Fest 2K27
   BYTE CITY AI Hackathon organisers.
+
+## Deployment
+
+- Live URL: **https://night-watch-api.fly.dev**
+- Host: Fly.io, single machine (`shared-cpu-1x`, 1GB), region `sin`, always-on
+  (`auto_stop_machines = false`, `min_machines_running = 1`).
+- Commit hash of the deployed version: `8c49e06` (run `git rev-parse HEAD` to
+  confirm).
+- No secrets in the repo; environment variables are set via `fly secrets`.
 
 ## Deployment notes
 
