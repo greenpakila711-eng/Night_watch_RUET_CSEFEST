@@ -177,6 +177,18 @@ isolated choices this implementation makes:
 
 ## AI tools, models and credits
 
+- The original plan used **Google Gemini** for English-to-AST rule compilation
+  (Gemini was the intended provider). In practice the available Gemini
+  endpoints were unstable in this environment (repeated 404/503 and connect
+  timeouts), and there was not enough time to stabilise a reliable provider
+  integration before submission. We therefore shipped the **deterministic
+  parser** as the sole compiler: it covers every phrasing in the official Rule
+  Language and the full Night 0 scenario, is fully offline, and never sends
+  event data or memos to any model. The code keeps a single, well-isolated
+  compile entry point (`_compile_one` in `compiler.py`) so a provider can be
+  re-added later without touching runtime logic.
+
+
 - Implementation assistance: **DeepSeek V4.1 Flash Free** and **Nvidia Nemotron**.
 - Libraries and services: [FastAPI](https://fastapi.tiangolo.com/),
   [Uvicorn](https://www.uvicorn.org/), [httpx](https://www.python-httpx.org/),
