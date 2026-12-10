@@ -183,8 +183,7 @@ isolated choices this implementation makes:
 
 ## AI tools, models and credits
 
-- Implementation assistance: **DeepSeek V4.1 Flash Free** via the OpenCode
-  coding agent.
+- Implementation assistance: **DeepSeek V4.1 Flash Free** and **Nvidia Nemotron**.
 - Rule compilation at runtime: **Google Gemini** via the Gemini API
   (`GEMINI_MODEL` / `GEMINI_FALLBACK_MODEL`, default
   `gemini-3.5-flash-lite` / `gemini-3.7-flash`). Gemini is used only for
